@@ -84,7 +84,7 @@ test('a time range keeps actual irregular and sub-hourly steps, without requirin
   assert.equal(fs.existsSync(output), false)
 })
 
-test('a global grid scanned from the south can be cropped across Greenwich', async t => {
+test('a global grid scanned from the south can be cropped across Greenwich and 180°', async t => {
   const output = outputPath(t)
   const input = path.join(path.dirname(output), 'global.grib2')
   const encoder = await createEncoder()
@@ -101,18 +101,22 @@ test('a global grid scanned from the south can be cropped across Greenwich', asy
     message.setValues(Float64Array.from({ length: 1440 * 5 }, (_, i) => i))
     message.writeBytes(bytes => fs.writeFileSync(input, bytes))
   })
-  const result = await processGrib({
-    selection: { bbox: [-0.25, 44.25, 0.25, 44.75] },
-    paths: [input], output, maxBytes: 1024,
-  })
   assert.deepEqual((await analyzeGrib({ paths: [input] })).bounds, [-180, 44, 180, 45])
-  assert.deepEqual(result, { messageCount: 1, bounds: [-0.25, 44.25, 0.25, 44.75] })
-  encoder.read(fs.readFileSync(output), message => {
-    assert.equal(message.getLong('Ni'), 3)
-    assert.equal(message.getLong('Nj'), 3)
-    assert.equal(message.getLong('scanningMode'), 64)
-    assert.deepEqual(Array.from(message.values()), [2879, 1440, 1441, 4319, 2880, 2881, 5759, 4320, 4321])
-  })
+  for (const [bbox, values] of [
+    [[-0.25, 44.25, 0.25, 44.75], [2879, 1440, 1441, 4319, 2880, 2881, 5759, 4320, 4321]],
+    [[179.75, 44.25, -179.75, 44.75], [2159, 2160, 2161, 3599, 3600, 3601, 5039, 5040, 5041]],
+  ]) {
+    const result = await processGrib({ selection: { bbox }, paths: [input], output, maxBytes: 1024 })
+    assert.deepEqual(result, { messageCount: 1, bounds: bbox })
+    assert.deepEqual((await analyzeGrib({ paths: [output] })).bounds, bbox)
+    encoder.read(fs.readFileSync(output), message => {
+      assert.equal(message.getLong('Ni'), 3)
+      assert.equal(message.getLong('Nj'), 3)
+      assert.equal(message.getLong('scanningMode'), 64)
+      assert.deepEqual(Array.from(message.values()), values)
+    })
+    fs.unlinkSync(output)
+  }
 })
 
 test('multi-field messages are preserved by assembly and rejected by all selectors', async t => {

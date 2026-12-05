@@ -8,7 +8,7 @@ const id = 'signalk-grib-processor'
 const version = require('./package.json').version
 const registryKey = Symbol.for('macjl.forecast-datasets.processors.v1')
 const worker = path.join(__dirname, 'worker.cjs')
-function capabilities(record, { timeRanges, unlistedFields, verifiedGrid } = {}) {
+function capabilities(record, { timeRanges, unlistedFields, verifiedGrid, bboxAntimeridian } = {}) {
   if (record.format !== 'grib2') return []
   const grid = record.inventory?.metadata.grid ?? record.metadata?.grid
   const gridType = grid?.gridType
@@ -29,6 +29,7 @@ function capabilities(record, { timeRanges, unlistedFields, verifiedGrid } = {})
       ...(timeRanges ? ['from', 'to'] : [])
     ],
     ...(pendingArea ? { pendingSelectors: ['bbox'] } : {}),
+    ...(!unsupported && spatial && bboxAntimeridian ? { bboxAntimeridian: true } : {}),
     ...(!unsupported && fields.length ? { fields } : {})
   }]
 }

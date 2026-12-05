@@ -6,7 +6,6 @@ const eps = 1e-8
 const signature = Buffer.from('GRIB')
 const terminator = Buffer.from('7777')
 const positiveLongitude = lon => ((lon % 360) + 360) % 360
-const longitudeNear = (lon, reference) => lon + 360 * Math.round((reference - lon) / 360)
 const aliases = new Map([
   ['eastward_wind', '10u'],
   ['northward_wind', '10v'],
@@ -92,10 +91,12 @@ function crop(message, [west, south, east, north]) {
   const { ni, nj, dx, dy, iReversed, jReversed, lon, lat, span, columns, cyclic, scanning } = gridGeometry(message)
   if (!supportsScanning(scanning))
     throw new Error('Spatial selection requires a grid scanned by rows in a constant direction')
-  const westOffset = longitudeNear(west, lon + 180 - eps) - lon
-  const eastOffset = westOffset + east - west
-  if (!(west < east && south < north &&
-        (cyclic || (westOffset >= -eps && eastOffset <= span + eps)) &&
+  const widthDegrees = east - west + (east < west ? 360 : 0)
+  const offset = positiveLongitude(west - lon)
+  const westOffset = offset > 360 - eps ? 0 : offset
+  const eastOffset = westOffset + widthDegrees
+  if (!(widthDegrees > 0 && south < north &&
+        (cyclic || eastOffset <= span + eps) &&
         lat - (nj - 1) * dy - eps <= south && north <= lat + eps))
     throw new Error('Requested bounding box must be fully covered by the source grid')
 
@@ -153,12 +154,7 @@ function crop(message, [west, south, east, north]) {
   message.setValues(output)
   if (message.getLong('numberOfPoints') !== count || message.getLong('numberOfMissing') !== missingCount)
     throw new Error('Output point count or bitmap does not match the requested crop')
-  return [
-    longitudeNear(message.getDouble(iReversed ? 'longitudeOfLastGridPointInDegrees' : 'longitudeOfFirstGridPointInDegrees'), west),
-    message.getDouble(jReversed ? 'latitudeOfFirstGridPointInDegrees' : 'latitudeOfLastGridPointInDegrees'),
-    longitudeNear(message.getDouble(iReversed ? 'longitudeOfFirstGridPointInDegrees' : 'longitudeOfLastGridPointInDegrees'), east),
-    message.getDouble(jReversed ? 'latitudeOfLastGridPointInDegrees' : 'latitudeOfFirstGridPointInDegrees')
-  ]
+  return gridBounds({ ...gridGeometry(message), cyclic: false })
 }
 
 function referenceTime(message) {
