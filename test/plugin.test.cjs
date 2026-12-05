@@ -42,6 +42,10 @@ test('the WASM worker advertises model-independent area, time and field selectio
   assert.deepEqual(pending.pendingSelectors, ['bbox'])
   const verified = { ...record, inventory: { metadata: { grid: { bboxCrop: true } } } }
   assert.deepEqual(processor.capabilities(verified, coverageProvider)[0].selectors, ['bbox', 'fields', 'from', 'to'])
+  assert.equal(processor.capabilities(verified, coverageProvider)[0].bboxAntimeridian, undefined)
+  const wrapProvider = { ...coverageProvider, bboxAntimeridian: true }
+  assert.equal(processor.capabilities(verified, wrapProvider)[0].bboxAntimeridian, true)
+  assert.equal(processor.capabilities(record, wrapProvider)[0].bboxAntimeridian, undefined)
   const output = path.join(directory, 'selection.grib2')
   const fixture = path.join(__dirname, 'fixtures', 'arome-grid.grib2')
   assert.deepEqual(await processor.analyze({ paths: [fixture], signal: new AbortController().signal }), {
